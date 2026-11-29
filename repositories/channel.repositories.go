@@ -19,6 +19,8 @@ type ChannelRepository interface {
 	GetChannel(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID)(*schemas.Channel,error)
 	JoinChannel(ctx context.Context,workspaceId bson.ObjectID,channelID bson.ObjectID, member schemas.ChannelMember)(bool,error)
 	AddMember(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID,member schemas.ChannelMember)(bool,error)
+	RemoveMember(ctx context.Context,workspaceId bson.ObjectID, channelId bson.ObjectID,memberId string)(bool,error)
+	
 }
 
 type ChannelRepositoryImpl struct{

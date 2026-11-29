@@ -18,7 +18,7 @@ type ChannelService interface {
 	GetAllChannels(ctx context.Context, userId string, slug string) ([]schemas.Channel, error)
 	FetchChannel(ctx context.Context, userID string, slug string, channelIDStr string) (*schemas.Channel, error)
 	JoinChannel(ctx context.Context,userID string,slug string,channelIDStr string)(bool,error)
-	AddMemberToChannel(ctx context.Context,userID string,slug string,channelIDStr string)(bool,error)
+	AddMemberToChannel(ctx context.Context,requestUserID string,targetUserID string,slug string,channelIDStr string)(bool,error)
 }
 
 type ChannelServiceImpl struct {
