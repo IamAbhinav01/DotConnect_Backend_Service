@@ -20,7 +20,8 @@ type ChannelRepository interface {
 	JoinChannel(ctx context.Context,workspaceId bson.ObjectID,channelID bson.ObjectID, member schemas.ChannelMember)(bool,error)
 	AddMember(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID,member schemas.ChannelMember)(bool,error)
 	RemoveMember(ctx context.Context,workspaceId bson.ObjectID, channelId bson.ObjectID,memberId string)(bool,error)
-	
+	UpdateChannel(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID,nData *schemas.Channel)(*schemas.Channel,error)
+	DeleteChannel(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID)(bool,error)
 }
 
 type ChannelRepositoryImpl struct{
@@ -160,4 +161,69 @@ func(repo *ChannelRepositoryImpl)AddMember(ctx context.Context,workspaceId bson.
 	}
 
 	return true,nil
+}
+
+func(repo *ChannelRepositoryImpl)RemoveMember(ctx context.Context,workspaceId bson.ObjectID, channelId bson.ObjectID,memberId string)(bool,error){
+
+	filter:=bson.M{
+		"_id":            channelId,
+		"workspaceId":    workspaceId,
+	}
+
+	update:=bson.M{
+		"$pull": bson.M{
+        "members": bson.M{
+			"userId": memberId,
+		}, 
+		},
+		"$set": bson.M{
+			"updatedAt": time.Now(),
+		},
+	}
+
+	result,err:=repo.db.UpdateOne(ctx,filter,update)
+	if err != nil{
+		return false,fmt.Errorf("error removing  the member: %w",err)
+	}
+	if result.MatchedCount == 0 {
+		return false, fmt.Errorf("channel not found")
+	}
+	if result.ModifiedCount == 0 {
+		return false, fmt.Errorf("user is not a member of this channel")
+	}
+
+	return true, nil
+}
+
+func(repo *ChannelRepositoryImpl)UpdateChannel(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID,nData *schemas.Channel)(*schemas.Channel,error){
+
+	filter:=bson.M{
+		"_id":            channelId,
+		"workspaceId":    workspaceId,
+	}
+
+	setFields := bson.M{"updatedAt":time.Now()}
+	if nData.Name !=""{
+		setFields["name"] = nData.Name
+	}
+	if nData.Public !=nil{
+		setFields["public"] = nData.Public
+	}
+	update:=bson.M{
+		"$set":setFields,
+	}
+	opts:=options.FindOneAndUpdate().SetReturnDocument(options.After) // it is used so that it will return the updated channel back
+	var nChannelSchema schemas.Channel
+	err:=repo.db.FindOneAndUpdate(ctx,filter,update,opts).Decode(&nChannelSchema)
+	if err!=nil{
+		if err == mongo.ErrNoDocuments{
+			return nil,fmt.Errorf("channel Not Found")
+		}
+		return nil,fmt.Errorf("Error occured in updating the channel")
+	}
+	return &nChannelSchema,nil
+}
+
+func(repo *ChannelRepositoryImpl)DeleteChannel(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID)(bool,error){
+
 }
