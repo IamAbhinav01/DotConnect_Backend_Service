@@ -226,4 +226,17 @@ func(repo *ChannelRepositoryImpl)UpdateChannel(ctx context.Context,workspaceId b
 
 func(repo *ChannelRepositoryImpl)DeleteChannel(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID)(bool,error){
 
+	filter:=bson.M{
+		"_id":            channelId,
+		"workspaceId":    workspaceId,
+	}
+	result,err:=repo.db.DeleteOne(ctx,filter)
+	if err!=nil{
+		return false,fmt.Errorf("Error occured while deleting the channel %w",err)
+	}
+	if result.DeletedCount == 0{
+		return false,fmt.Errorf("No channel is present with this id to delete")
+	}
+
+	return true,nil
 }
