@@ -272,3 +272,62 @@ func(s *ChannelServiceImpl)AddMemberToChannel(ctx context.Context,requestUserID 
 	}
 	return true, nil
 }
+
+func(s*ChannelServiceImpl)RemoveMemeberFromChannel(ctx context.Context,requestUserID string,targetUserID string,slug string,channelIDStr string)(bool,error){
+
+	workspace,err:=s.workspaceRepo.GetSlug(ctx,slug)
+	if err!=nil{
+		return false,fmt.Errorf("Fetch workspcae by slug %q : %w",slug,err)
+	}
+	channel, err := s.repo.GetChannel(ctx, workspace.ID, channelID)
+	if err != nil {
+		return false, fmt.Errorf("channel not found: %w", err)
+	}
+	channelID, err := bson.ObjectIDFromHex(channelIDStr)
+	if err != nil {
+		return false, fmt.Errorf("invalid channel id %q", channelIDStr)
+	}
+
+
+
+	var requesterSchema *schemas.WorkspaceMember
+	var targetSchema *schemas.WorkspaceMember
+
+	for i := range workspace.Members{
+		if workspace.Members[i].UserID == requestUserID{
+			requesterSchema = &workspace.Members[i]
+		}
+		if workspace.Members[i].UserID == targetUserID{
+			targetSchema = &workspace.Members[i]
+		}
+	}
+
+	if requesterSchema == nil{
+		return false, fmt.Errorf("forbidden: requesting user is not in this workspace")
+	}
+
+	is_Allowed:=false
+	isPossible:=false
+	if requestUserID == targetUserID{
+		is_Allowed = true
+		isPossible = true
+	}
+	if requestUserID != targetUserID{
+		for _,member := range workspace.Members{
+			if member.UserID == requestUserID && constants.Is_Manager(member.Role){
+				isPossible = true
+				is_Allowed = true
+			}
+		}
+		for _,member := range channel.Members{
+			if member.UserID == requestUserID && constants.Is_Manager(member.Role){
+				isPossible = true
+				is_Allowed = true
+			}
+		}
+	}
+	if(isPossible && is_Allowed){
+
+	}
+	return false,err
+}
