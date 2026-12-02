@@ -302,7 +302,10 @@ func(s*ChannelServiceImpl)RemoveMemeberFromChannel(ctx context.Context,requestUs
 		}
 	}
 
-	
+	if requesterSchema == nil{
+		return false, fmt.Errorf("forbidden: requesting user is not in this workspace")
+	}
+
 	is_Allowed:=false
 	isPossible:=false
 	if requestUserID == targetUserID{
