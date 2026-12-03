@@ -279,13 +279,13 @@ func(s*ChannelServiceImpl)RemoveMemeberFromChannel(ctx context.Context,requestUs
 	if err!=nil{
 		return false,fmt.Errorf("Fetch workspcae by slug %q : %w",slug,err)
 	}
-	channel, err := s.repo.GetChannel(ctx, workspace.ID, channelID)
-	if err != nil {
-		return false, fmt.Errorf("channel not found: %w", err)
-	}
 	channelID, err := bson.ObjectIDFromHex(channelIDStr)
 	if err != nil {
 		return false, fmt.Errorf("invalid channel id %q", channelIDStr)
+	}
+	channel, err := s.repo.GetChannel(ctx, workspace.ID, channelID)
+	if err != nil {
+		return false, fmt.Errorf("channel not found: %w", err)
 	}
 
 
@@ -323,10 +323,48 @@ func(s*ChannelServiceImpl)RemoveMemeberFromChannel(ctx context.Context,requestUs
 	}
 
 	if requestUserID == targetUserID{
-		
+		//Voluntary Leave
+		isPrivate := channel.Public == nil || !*channel.Public  
+
+		if isPrivate && requesterChanSchema.Role == constants.ROLE_ADMIN{
+			adminCount := 0
+			for _,m := range channel.Members{
+				if m.Role == constants.ROLE_ADMIN{
+					adminCount++
+				}
+			}
+			if adminCount <= 1 && len(channel.Members) > 1{
+				return false, fmt.Errorf("bad request: assign another channel admin before leaving this private channel")
+			}
+		}
+		return s.repo.RemoveMember(ctx,workspace.ID,channelID,targetUserID)
 	}
 
+	// Removing other users.
+	///only channel Admins || workspace owners can remove a user fom channel.
 
+	isChannelAdmin := requesterChanSchema != nil && requesterChanSchema.Role == constants.ROLE_ADMIN 
+	isWorkspaceAdmin := constants.Is_Manager(requesterWorkerSchema.Role)
 
+	if !(isWorkspaceAdmin || isChannelAdmin){
+		return false, fmt.Errorf("forbidden: only workspace managers or channel admins can remove members")
+	}
 
+	if !isWorkspaceAdmin{
+		if targetWorkerSchema != nil && constants.Is_Manager(targetWorkerSchema.Role){
+			return false, fmt.Errorf("forbidden: channel admins cannot remove workspace owners or admins")
+		}
+		if targetChanSchema != nil && constants.Is_Manager(targetChanSchema.Role){
+			return false, fmt.Errorf("forbidden: channel admins cannot remove other channel admins")
+		}
+	}
+
+	ok,err := s.repo.RemoveMember(ctx,workspace.ID,channelID,targetUserID)
+	if err != nil{
+		return false, fmt.Errorf("error removing member from channel: %w", err)
+	}
+	if !ok{
+		return false, fmt.Errorf("unable to remove member from channel")
+	}
+	return true,nil
 }
