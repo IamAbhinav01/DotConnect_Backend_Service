@@ -290,44 +290,43 @@ func(s*ChannelServiceImpl)RemoveMemeberFromChannel(ctx context.Context,requestUs
 
 
 
-	var requesterSchema *schemas.WorkspaceMember
-	var targetSchema *schemas.WorkspaceMember
+	var requesterWorkerSchema *schemas.WorkspaceMember
+	var targetWorkerSchema *schemas.WorkspaceMember
 
 	for i := range workspace.Members{
 		if workspace.Members[i].UserID == requestUserID{
-			requesterSchema = &workspace.Members[i]
+			requesterWorkerSchema = &workspace.Members[i]
 		}
 		if workspace.Members[i].UserID == targetUserID{
-			targetSchema = &workspace.Members[i]
+			targetWorkerSchema = &workspace.Members[i]
 		}
 	}
 
-	if requesterSchema == nil{
+	if requesterWorkerSchema == nil{
 		return false, fmt.Errorf("forbidden: requesting user is not in this workspace")
 	}
 
-	is_Allowed:=false
-	isPossible:=false
-	if requestUserID == targetUserID{
-		is_Allowed = true
-		isPossible = true
-	}
-	if requestUserID != targetUserID{
-		for _,member := range workspace.Members{
-			if member.UserID == requestUserID && constants.Is_Manager(member.Role){
-				isPossible = true
-				is_Allowed = true
-			}
-		}
-		for _,member := range channel.Members{
-			if member.UserID == requestUserID && constants.Is_Manager(member.Role){
-				isPossible = true
-				is_Allowed = true
-			}
-		}
-	}
-	if(isPossible && is_Allowed){
+	var requesterChanSchema *schemas.ChannelMember
+	var targetChanSchema *schemas.ChannelMember
 
+	for i := range channel.Members{
+		if channel.Members[i].UserID == requestUserID{
+			requesterChanSchema = &channel.Members[i]
+		}
+		if channel.Members[i].UserID == targetUserID{
+			targetChanSchema = &channel.Members[i]
+		}
 	}
-	return false,err
+
+	if targetChanSchema == nil{
+		return false, fmt.Errorf("bad request: target user is not a member of this channel")
+	}
+
+	if requestUserID == targetUserID{
+		
+	}
+
+
+
+
 }
