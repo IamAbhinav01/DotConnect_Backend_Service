@@ -20,7 +20,8 @@ type ChannelService interface {
 	JoinChannel(ctx context.Context,userID string,slug string,channelIDStr string)(bool,error)
 	AddMemberToChannel(ctx context.Context,requestUserID string,targetUserID string,slug string,channelIDStr string)(bool,error)
 	RemoveMemeberFromChannel(ctx context.Context,requestUserID string,targetUserID string,slug string,channelIDStr string)(bool,error)
-	
+	UpdateChannel(ctx context.Context,slug string, requesterId string,channelIDStr string, dto dto.ChannelUpdationDTO)(*schemas.Channel,error)
+	DeleteChannel(ctx context.Context,slug string,requesterId string,channelIDStr string)(bool,error)
 }
 
 type ChannelServiceImpl struct {
@@ -365,6 +366,113 @@ func(s*ChannelServiceImpl)RemoveMemeberFromChannel(ctx context.Context,requestUs
 	}
 	if !ok{
 		return false, fmt.Errorf("unable to remove member from channel")
+	}
+	return true,nil
+}
+
+func(s *ChannelServiceImpl)UpdateChannel(ctx context.Context,slug string, requesterId string, channelIDStr string, dto dto.ChannelUpdationDTO)(*schemas.Channel,error){
+
+	workspace,err:=s.workspaceRepo.GetSlug(ctx,slug)
+	if err != nil{
+		return nil,err
+	}
+
+	channelId,err := bson.ObjectIDFromHex(channelIDStr)
+	if err != nil{
+		return nil,err
+	}
+
+	channel,err:=s.repo.GetChannel(ctx,workspace.ID,channelId)
+	if err != nil{
+		return nil,err
+	}
+	isWorkspaceOwner := false
+	isChannelAdmin := false
+
+	for _,mem := range workspace.Members{
+		if mem.UserID == requesterId && constants.Is_Manager(mem.Role){
+			isWorkspaceOwner = true
+		}
+	}
+
+	for _,mem := range channel.Members{
+		if mem.UserID == requesterId && constants.Is_Manager(mem.Role){
+			isChannelAdmin = true
+		}
+	}
+
+	if(!(isWorkspaceOwner || isChannelAdmin)){
+		return nil, fmt.Errorf("forbidden: channel admins or owners can only update the channel")
+	}
+
+	name := strings.TrimSpace(dto.Name)
+	public := dto.Public
+
+	mchannel := &schemas.Channel{}
+
+	if name != "" && name != channel.Name{
+		exists, err := s.repo.DuplicateChannelChecker(ctx, name, workspace.ID)
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			return nil, fmt.Errorf("channel with name %q already exists in this workspace", name)
+		}
+		mchannel.Name = name
+	}
+	if public != nil{
+		mchannel.Public = public
+	}
+
+	updatedChannel,err:=s.repo.UpdateChannel(ctx,workspace.ID,channelId,mchannel)
+	if err != nil {
+		return nil, fmt.Errorf("error occurred while updating the channel: %w", err)
+	}
+	return updatedChannel,nil
+}
+
+func(s *ChannelServiceImpl)DeleteChannel(ctx context.Context,slug string,requesterId string,channelIDStr string)(bool,error){
+
+	workspace,err:=s.workspaceRepo.GetSlug(ctx,slug)
+	if err != nil{
+		return false,err
+	}
+
+	channelId,err := bson.ObjectIDFromHex(channelIDStr)
+	if err != nil{
+		return false,err
+	}
+
+	channel,err:=s.repo.GetChannel(ctx,workspace.ID,channelId)
+	if err != nil{
+		return false,err
+	}
+
+	isWorkspaceOwner := false
+	isChannelAdmin := false
+
+	for _,mem := range workspace.Members{
+		if mem.UserID == requesterId && constants.Is_Manager(mem.Role){
+			isWorkspaceOwner = true
+		}
+	}
+
+	for _,mem := range channel.Members{
+		if mem.UserID == requesterId && constants.Is_Manager(mem.Role){
+			isChannelAdmin = true
+		}
+	}
+
+	if(!(isWorkspaceOwner || isChannelAdmin)){
+		return false, fmt.Errorf("forbidden: channel admins or owners can only delete the channel")
+	}
+
+	ok,err := s.repo.DeleteChannel(ctx,workspace.ID,channelId)
+	if !ok{
+		return false,fmt.Errorf("Error occured while deleting the channel.")
+	}
+	if err!= nil{
+		return false,fmt.Errorf("Error occured while deleting the channel %w",err)
 	}
 	return true,nil
 }
