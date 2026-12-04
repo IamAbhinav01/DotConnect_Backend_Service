@@ -207,13 +207,13 @@ func(repo *ChannelRepositoryImpl)UpdateChannel(ctx context.Context,workspaceId b
 		setFields["name"] = nData.Name
 	}
 	if nData.Public !=nil{
-		setFields["public"] = nData.Public
+		setFields["public"] = *nData.Public
 	}
 	update:=bson.M{
 		"$set":setFields,
 	}
 	opts:=options.FindOneAndUpdate().SetReturnDocument(options.After) // it is used so that it will return the updated channel back
-	var nChannelSchema schemas.Channel
+	var nChannelSchema *schemas.Channel
 	err:=repo.db.FindOneAndUpdate(ctx,filter,update,opts).Decode(&nChannelSchema)
 	if err!=nil{
 		if err == mongo.ErrNoDocuments{
@@ -221,7 +221,7 @@ func(repo *ChannelRepositoryImpl)UpdateChannel(ctx context.Context,workspaceId b
 		}
 		return nil,fmt.Errorf("Error occured in updating the channel")
 	}
-	return &nChannelSchema,nil
+	return nChannelSchema,nil
 }
 
 func(repo *ChannelRepositoryImpl)DeleteChannel(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID)(bool,error){
