@@ -12,5 +12,6 @@ type ChannelUpdationDTO struct {
 
 type ChannelMemberDTO struct{
 	UserID string `json:"userId" validate:"required"`
+	Role   string `json:"role" validate:"omitempty,oneof=admin member owner"`
 }
 
