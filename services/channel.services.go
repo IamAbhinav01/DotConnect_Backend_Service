@@ -467,12 +467,12 @@ func(s *ChannelServiceImpl)DeleteChannel(ctx context.Context,slug string,request
 		return false, fmt.Errorf("forbidden: channel admins or owners can only delete the channel")
 	}
 
-	ok,err := s.repo.DeleteChannel(ctx,workspace.ID,channelId)
-	if !ok{
-		return false,fmt.Errorf("Error occured while deleting the channel.")
+	ok, err := s.repo.DeleteChannel(ctx, workspace.ID, channelId)
+	if err != nil {
+		return false, fmt.Errorf("error occurred while deleting the channel: %w", err)
 	}
-	if err!= nil{
-		return false,fmt.Errorf("Error occured while deleting the channel %w",err)
+	if !ok {
+		return false, fmt.Errorf("error occurred while deleting the channel")
 	}
-	return true,nil
+	return true ,nil
 }
