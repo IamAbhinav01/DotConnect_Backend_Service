@@ -16,6 +16,7 @@ var (
 	Db *mongo.Database
 	DotConnect *mongo.Collection
 	Channels *mongo.Collection
+	Messages *mongo.Collection
 )
 
 func ConnectToDB() error{
@@ -23,7 +24,8 @@ func ConnectToDB() error{
 	DB_NAME := GetString("DB_NAME")
 	DOTCONNECT_COLLECTION := GetString("DOTCONNECT_COLLECTION")
 	DOTCONNECT_CHANNEL_COLLECTION := GetString("DOTCONNECT_CHANNEL_COLLECTION")
-
+	DOTCONNECT_MESSAGE_COLLECTION := GetString("DOTCONNECT_MESSAGE_COLLECTION")
+	
 	if MONGODB_URI == ""{
 		return fmt.Errorf("Error occured while decoding the MONGODB URI")
 	}
@@ -49,6 +51,7 @@ func ConnectToDB() error{
 	Db = mongoClient.Database(DB_NAME)
 	DotConnect = Db.Collection(DOTCONNECT_COLLECTION)
 	Channels = Db.Collection(DOTCONNECT_CHANNEL_COLLECTION)
+	Messages = Db.Collection(DOTCONNECT_MESSAGE_COLLECTION)
 	
 	if err := ensureIndexes(ctx); err != nil {
 		return fmt.Errorf("failed to create indexes: %w", err)
@@ -69,6 +72,8 @@ func ensureIndexes(ctx context.Context) error {
 		{
 			Keys: bson.D{{Key: "members.userId", Value: 1}},
 		},
+		//3. showing top 50 messages faster
+		{ Keys: bson.D{{Key: "channelId", Value: 1}, {Key: "createdAt", Value: -1}} },
 	}
 	_, err := DotConnect.Indexes().CreateMany(ctx, indexModels)
 	return err
