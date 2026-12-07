@@ -3,6 +3,7 @@ package repositories
 import (
 	"DotConnect/schemas"
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -14,7 +15,9 @@ import (
 type MessageRepository interface {
 	CreateMessage(ctx context.Context,msg *schemas.Message)(*schemas.Message,error)
 	GetMessages(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID,beforeID *bson.ObjectID,limit int64)([] schemas.Message,error)
-	GetMessageById(ctx context.Context,workspaceId bson.ObjectID,channelId  bson.ObjectID,messageId bson.ObjectID)(schemas.Message,error)
+	GetMessageById(ctx context.Context,workspaceId bson.ObjectID,channelId  bson.ObjectID,messageId bson.ObjectID)(*schemas.Message,error)
+	UpdateMessage(ctx context.Context, workspaceId bson.ObjectID, channelId bson.ObjectID, messageId bson.ObjectID, content string) (*schemas.Message, error)
+	DeleteMessage(ctx context.Context, workspaceId bson.ObjectID, channelId bson.ObjectID, messageId bson.ObjectID) (bool, error)
 }
 
 type MessageRepositoryImpl struct {
@@ -73,12 +76,72 @@ func(repo *MessageRepositoryImpl)GetMessages(ctx context.Context,workspaceId bso
 	return messages, nil
 }
 
-func(repo *MessageRepositoryImpl)GetMessageById(ctx context.Context,workspaceId bson.ObjectID,channelId  bson.ObjectID,messageId bson.ObjectID)(schemas.Message,error){
+func(repo *MessageRepositoryImpl)GetMessageById(ctx context.Context,workspaceId bson.ObjectID,channelId  bson.ObjectID,messageId bson.ObjectID)(*schemas.Message,error){
 
 	filter := bson.M{
+		"_id":messageId,
 		"workspaceId": workspaceId,
 		"channelId":   channelId,
 	}
 
+	var msg schemas.Message
+
+	err := repo.db.FindOne(ctx, filter).Decode(&msg)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return nil, fmt.Errorf("message not found")
+		}
+		return nil, fmt.Errorf("error fetching message: %w", err)
+	}
+
+	return &msg, nil
 	
+}
+
+func (repo *MessageRepositoryImpl) UpdateMessage(ctx context.Context, workspaceId bson.ObjectID, channelId bson.ObjectID, messageId bson.ObjectID, content string) (*schemas.Message, error) {
+	filter := bson.M{
+		"_id":         messageId,
+		"workspaceId": workspaceId,
+		"channelId":   channelId,
+	}
+
+	now := time.Now()
+	update := bson.M{
+		"$set": bson.M{
+			"content":   content,
+			"editedAt":  now,
+			"updatedAt": now,
+		},
+	}
+
+	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
+	var updated schemas.Message
+	err := repo.db.FindOneAndUpdate(ctx, filter, update, opts).Decode(&updated)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return nil, fmt.Errorf("message not found")
+		}
+		return nil, fmt.Errorf("error updating message: %w", err)
+	}
+
+	return &updated, nil
+}
+
+func (repo *MessageRepositoryImpl) DeleteMessage(ctx context.Context, workspaceId bson.ObjectID, channelId bson.ObjectID, messageId bson.ObjectID) (bool, error) {
+	filter := bson.M{
+		"_id":         messageId,
+		"workspaceId": workspaceId,
+		"channelId":   channelId,
+	}
+
+	result, err := repo.db.DeleteOne(ctx, filter)
+	if err != nil {
+		return false, fmt.Errorf("error deleting message: %w", err)
+	}
+
+	if result.DeletedCount == 0 {
+		return false, fmt.Errorf("message not found")
+	}
+
+	return true, nil
 }
