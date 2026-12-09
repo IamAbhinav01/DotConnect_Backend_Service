@@ -17,6 +17,7 @@ type MessageService interface {
 	SendMessage(ctx context.Context,slug string,channelIDStr string,senderID string,payload dto.SendMessageDTO)(*schemas.Message,error)
 	GetMessages(ctx context.Context,slug string,channelIDstr string,requesterID string,beforeIDstr string,limit int64)([]schemas.Message,error)
 	EditMessage(ctx context.Context,slug string,channelIDstr string,requesterID string,messageIDStr string,payload dto.UpdateMessageDTO)(*schemas.Message,error)
+	DeleteMessage(ctx context.Context,slug string,channelIDstr string,requesterID string,messageIDStr string)(bool,error)
 }
 
 type MessageServiceImpl struct {
@@ -58,7 +59,7 @@ func(s *MessageServiceImpl)ChannelContetResolve(ctx context.Context,slug string,
 
 	channel,err := s.channelRepo.GetChannel(ctx,workspace.ID,channelID)
 	if err != nil{
-		return nil, nil, nil, nil, fmt.Errorf("Error occured while fetching the channel : ",err)
+		return nil, nil, nil, nil, fmt.Errorf("Error occured while fetching the channel : %w",err)
 	}
 
 	var channelMember *schemas.ChannelMember
@@ -160,8 +161,8 @@ func(s *MessageServiceImpl)GetMessages(ctx context.Context,slug string,channelID
 	}
 
 	//if ina privtate channel only the members who are there in channel or should be the ones who are workspace owners can view the messages.
-	isPublic := *channel.Public || channel.Public != nil
-	if !isPublic && channelMem == nil && constants.Is_Manager(workspaceMem.Role){
+	isPublic := channel.Public != nil && *channel.Public
+	if !isPublic && channelMem == nil && !constants.Is_Manager(workspaceMem.Role) {
 		return nil, fmt.Errorf("forbidden: you do not have access to this private channel")
 	}
 
@@ -197,16 +198,11 @@ func(s *MessageServiceImpl)EditMessage(ctx context.Context,slug string,channelID
 		return nil, fmt.Errorf("invalid message id %q", messageIDStr)
 	}
 
-	exists,err := s.repo.MessageExists(ctx,workspace.ID,channel.ID,messageID)
+	exsistingMessage, err := s.repo.GetMessageById(ctx, workspace.ID, channel.ID, messageID)
 	if err != nil {
-		return nil, fmt.Errorf("error occurred while checking messages exist in database: %w", err)
+		return nil, err
 	}
-	if !exists{
-		return nil, fmt.Errorf("the message doesnot exist: %w", err)
-	}
-
-	exsistingMessage,err := s.repo.GetMessageById(ctx,workspace.ID,channel.ID,messageID)
-	if exsistingMessage.SenderID != requesterID{
+	if exsistingMessage.SenderID != requesterID {
 		return nil, fmt.Errorf("forbidden: you can only edit your own messages")
 	}
 
@@ -221,4 +217,38 @@ func(s *MessageServiceImpl)EditMessage(ctx context.Context,slug string,channelID
 	}
 
 	return message,err
+}
+
+func(s *MessageServiceImpl)DeleteMessage(ctx context.Context,slug string,channelIDstr string,requesterID string,messageIDStr string)(bool,error){
+
+	workspace,channel,workspaceMem,channelMem,err:=s.ChannelContetResolve(ctx,slug,channelIDstr,requesterID)
+	if err!=nil{
+		return false,err
+	}
+
+	//check if the user is a channel admin or a workspace admin or the requestor should be the sender also.
+
+	messageID,err := bson.ObjectIDFromHex(messageIDStr)
+	if err != nil {
+		return false, fmt.Errorf("invalid message id %q", messageIDStr)
+	}
+
+	existingMessage,err := s.repo.GetMessageById(ctx,workspace.ID,channel.ID,messageID)
+	if err!= nil{
+		return false, fmt.Errorf("Error occured while checking if the message exists %w", err)
+	}
+	
+	isSamePerson := existingMessage.SenderID == requesterID
+	isWorkspace_Owner :=  constants.Is_Manager(workspaceMem.Role)
+	isChannel_Admin := channelMem != nil && channelMem.Role == constants.ROLE_ADMIN
+
+	if !(isSamePerson || isWorkspace_Owner || isChannel_Admin){
+		return false, fmt.Errorf("forbidden: only the author, channel admins, or workspace managers can delete this message")
+	}
+	ok,err := s.repo.DeleteMessage(ctx,workspace.ID,channel.ID,messageID)
+	if err!= nil{
+		return false, fmt.Errorf("Error occured while deleting the message %w", err)
+	}
+	
+	return ok,nil
 }
