@@ -4,6 +4,7 @@ import (
 	"DotConnect/dto"
 	"DotConnect/repositories"
 	"DotConnect/schemas"
+	"DotConnect/utils/constants"
 	"context"
 	"fmt"
 	"strings"
@@ -14,6 +15,8 @@ import (
 type MessageService interface {
 	ChannelContetResolve(ctx context.Context,slug string,channelIDstr string,userID string)(*schemas.WorkSpace,*schemas.Channel,*schemas.WorkspaceMember,*schemas.ChannelMember,error)
 	SendMessage(ctx context.Context,slug string,channelIDStr string,senderID string,payload dto.SendMessageDTO)(*schemas.Message,error)
+	GetMessages(ctx context.Context,slug string,channelIDstr string,requesterID string,beforeIDstr string,limit int64)([]schemas.Message,error)
+	EditMessage(ctx context.Context,slug string,channelIDstr string,requesterID string,messageIDStr string,payload dto.UpdateMessageDTO)(*schemas.Message,error)
 }
 
 type MessageServiceImpl struct {
@@ -113,8 +116,109 @@ func(s *MessageServiceImpl)SendMessage(ctx context.Context,slug string,channelID
 	}
 
 	// Creates an empty slice (length 0) with pre-allocated capacity for 10 elements
-	// s2 := make([]int, 0, 10) 
+	// s2 := make([]int, 0, 10)
 
-	s.repo.CreateMessage(ctx,...)
+	//i have to make an array to storre theses attachments, so that i can embedd it on to the message schema
 
+	attachments := make([]schemas.Attachment,0,len(payload.Attachments))
+
+
+	for _,obj := range payload.Attachments{
+		attachments = append(attachments,schemas.Attachment{
+			URL: obj.URL,
+			Type: obj.Type,
+			Name: obj.Name,
+			MimeType: obj.MimeType,
+			Size: obj.Size,
+		})
+	}
+
+	msg := schemas.Message{
+		WorkspaceID: workspace.ID,
+		ChannelID: channel.ID,
+		SenderID: senderID,
+		SenderAvatar: "/api/v1/users/" + senderID + "/avatar",
+		Content: content,
+		Attachments: attachments,
+		ReplyToID: replyToID,
+	}
+
+	message , err := s.repo.CreateMessage(ctx,&msg)
+	if err != nil {
+		return nil, fmt.Errorf("error occurred while adding message to database: %w", err)
+	}
+
+	return message,err
+
+}
+
+func(s *MessageServiceImpl)GetMessages(ctx context.Context,slug string,channelIDstr string,requesterID string,beforeIDstr string,limit int64)([]schemas.Message,error){
+
+	workspace,channel,workspaceMem,channelMem,err:=s.ChannelContetResolve(ctx,slug,channelIDstr,requesterID)
+	if err!=nil{
+		return nil,err
+	}
+
+	//if ina privtate channel only the members who are there in channel or should be the ones who are workspace owners can view the messages.
+	isPublic := *channel.Public || channel.Public != nil
+	if !isPublic && channelMem == nil && constants.Is_Manager(workspaceMem.Role){
+		return nil, fmt.Errorf("forbidden: you do not have access to this private channel")
+	}
+
+	//for pagination cursor
+	var beforeID *bson.ObjectID
+	beforeIDstr = strings.TrimSpace(beforeIDstr)
+	if beforeIDstr != ""{
+		parsedID , err := bson.ObjectIDFromHex(beforeIDstr)
+		if err != nil {
+			return nil, fmt.Errorf("invalid before cursor %q", beforeIDstr)
+		}
+		beforeID = &parsedID
+	}
+
+	var messages []schemas.Message
+
+	messages,err = s.repo.GetMessages(ctx,workspace.ID,channel.ID,beforeID,limit)
+	if err != nil {
+		return nil, fmt.Errorf("error occurred while fetching messages to database: %w", err)
+	}
+	return messages,nil
+}
+
+func(s *MessageServiceImpl)EditMessage(ctx context.Context,slug string,channelIDstr string,requesterID string,messageIDStr string,payload dto.UpdateMessageDTO)(*schemas.Message,error){
+
+	workspace,channel,_,_,err:=s.ChannelContetResolve(ctx,slug,channelIDstr,requesterID)
+	if err!=nil{
+		return nil,err
+	}
+
+	messageID,err := bson.ObjectIDFromHex(messageIDStr)
+	if err != nil {
+		return nil, fmt.Errorf("invalid message id %q", messageIDStr)
+	}
+
+	exists,err := s.repo.MessageExists(ctx,workspace.ID,channel.ID,messageID)
+	if err != nil {
+		return nil, fmt.Errorf("error occurred while checking messages exist in database: %w", err)
+	}
+	if !exists{
+		return nil, fmt.Errorf("the message doesnot exist: %w", err)
+	}
+
+	exsistingMessage,err := s.repo.GetMessageById(ctx,workspace.ID,channel.ID,messageID)
+	if exsistingMessage.SenderID != requesterID{
+		return nil, fmt.Errorf("forbidden: you can only edit your own messages")
+	}
+
+	content := strings.TrimSpace(payload.Content)
+	if content == "" {
+		return nil, fmt.Errorf("bad request: message content cannot be empty")
+	}
+
+	message , err := s.repo.UpdateMessage(ctx,workspace.ID,channel.ID,messageID,content)
+	if err != nil {
+		return nil, fmt.Errorf("error occurred while editing message to database: %w", err)
+	}
+
+	return message,err
 }
