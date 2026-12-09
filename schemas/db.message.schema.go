@@ -22,8 +22,8 @@ type Message struct {
 	SenderAvatar string `bson:"senderAvatar" json:"senderAvatar"`
 	Content      string         `bson:"content,omitempty"     json:"content,omitempty"`
 	Attachments  []Attachment   `bson:"attachments,omitempty" json:"attachments,omitempty"`
-	ReplyToID    bson.ObjectID `bson:"replyToId,omitempty"   json:"replyToId,omitempty"`
-	EditedAt time.Time `bson:"editedAt,omitempty"`
+	ReplyToID    *bson.ObjectID `bson:"replyToId,omitempty"   json:"replyToId,omitempty"`
+	EditedAt *time.Time `bson:"editedAt,omitempty"`
 	CreatedAt   time.Time         	`bson:"createdAt" json:"createdAt"`
 	UpdatedAt   time.Time         	`bson:"updatedAt" json:"updatedAt"`
 }
