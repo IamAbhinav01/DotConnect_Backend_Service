@@ -16,6 +16,7 @@ type MessageRepository interface {
 	CreateMessage(ctx context.Context,msg *schemas.Message)(*schemas.Message,error)
 	GetMessages(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID,beforeID *bson.ObjectID,limit int64)([] schemas.Message,error)
 	GetMessageById(ctx context.Context,workspaceId bson.ObjectID,channelId  bson.ObjectID,messageId bson.ObjectID)(*schemas.Message,error)
+	MessageExists(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID,messageId bson.ObjectID)(bool,error)
 	UpdateMessage(ctx context.Context, workspaceId bson.ObjectID, channelId bson.ObjectID, messageId bson.ObjectID, content string) (*schemas.Message, error)
 	DeleteMessage(ctx context.Context, workspaceId bson.ObjectID, channelId bson.ObjectID, messageId bson.ObjectID) (bool, error)
 }
@@ -96,6 +97,25 @@ func(repo *MessageRepositoryImpl)GetMessageById(ctx context.Context,workspaceId 
 
 	return &msg, nil
 	
+}
+
+func(repo *MessageRepositoryImpl)MessageExists(ctx context.Context,workspaceId bson.ObjectID,channelId bson.ObjectID,messageId bson.ObjectID)(bool,error){
+
+	filter := bson.M{
+		"_id":messageId,
+		"workspaceId": workspaceId,
+		"channelId":   channelId,
+	}
+	count,err := repo.db.CountDocuments(ctx,filter,options.Count().SetLimit(1))
+	if err != nil{
+		return false,fmt.Errorf("Error occured while checking the message exists")
+	}
+
+	if count == 0 {
+		return false,fmt.Errorf("No message exists")
+	}
+
+	return true,nil
 }
 
 func (repo *MessageRepositoryImpl) UpdateMessage(ctx context.Context, workspaceId bson.ObjectID, channelId bson.ObjectID, messageId bson.ObjectID, content string) (*schemas.Message, error) {

@@ -1,17 +1,19 @@
 package services
 
 import (
+	"DotConnect/dto"
 	"DotConnect/repositories"
 	"DotConnect/schemas"
 	"context"
 	"fmt"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type MessageService interface {
 	ChannelContetResolve(ctx context.Context,slug string,channelIDstr string,userID string)(*schemas.WorkSpace,*schemas.Channel,*schemas.WorkspaceMember,*schemas.ChannelMember,error)
-	SendMessage
+	SendMessage(ctx context.Context,slug string,channelIDStr string,senderID string,payload dto.SendMessageDTO)(*schemas.Message,error)
 }
 
 type MessageServiceImpl struct {
@@ -65,5 +67,54 @@ func(s *MessageServiceImpl)ChannelContetResolve(ctx context.Context,slug string,
 	}
 	
 	return workspace,channel,workspaceMember,channelMember,nil
+
+}
+
+func(s *MessageServiceImpl)SendMessage(ctx context.Context,slug string,channelIDStr string,senderID string,payload dto.SendMessageDTO)(*schemas.Message,error){
+	
+	workspace,channel,_,channelMem,err:=s.ChannelContetResolve(ctx,slug,channelIDStr,senderID)
+	if err!=nil{
+		return nil,err
+	}
+
+	if channelMem == nil {
+		return nil,fmt.Errorf("forbidden: join the channel before sending messages")
+	}
+
+	//Payload -> Attachment,content,replyToID
+
+	content := strings.TrimSpace(payload.Content)
+	if content == "" && len(payload.Attachments) == 0{
+		return nil, fmt.Errorf("bad request: message must have text or at least one attachment")
+	}
+
+	// send message is of two types 
+	//1. normal sending
+	//2. what is the user is replying to any prev message
+
+	var replyToID *bson.ObjectID
+
+	payload.ReplyToID = strings.TrimSpace(payload.ReplyToID)
+	if payload.ReplyToID != "" {
+		messageID, err := bson.ObjectIDFromHex(payload.ReplyToID)
+		if err != nil {
+			return nil, fmt.Errorf("error in format of replyID: %w", err)
+		}
+
+		ok, err := s.repo.MessageExists(ctx, workspace.ID, channel.ID, messageID)
+		if err != nil {
+			return nil, fmt.Errorf("error occurred while checking message existence: %w", err)
+		}
+		if !ok {
+			return nil, fmt.Errorf("bad request: replied message not found in this channel")
+		}
+
+		replyToID = &messageID
+	}
+
+	// Creates an empty slice (length 0) with pre-allocated capacity for 10 elements
+	// s2 := make([]int, 0, 10) 
+
+	s.repo.CreateMessage(ctx,...)
 
 }
