@@ -4,6 +4,7 @@ import (
 	"DotConnect/dto"
 	"DotConnect/repositories"
 	"DotConnect/schemas"
+	"DotConnect/utils/constants"
 	"context"
 	"fmt"
 	"strings"
@@ -14,6 +15,9 @@ import (
 type MessageService interface {
 	ChannelContetResolve(ctx context.Context,slug string,channelIDstr string,userID string)(*schemas.WorkSpace,*schemas.Channel,*schemas.WorkspaceMember,*schemas.ChannelMember,error)
 	SendMessage(ctx context.Context,slug string,channelIDStr string,senderID string,payload dto.SendMessageDTO)(*schemas.Message,error)
+	GetMessages(ctx context.Context,slug string,channelIDstr string,requesterID string,beforeIDstr string,limit int64)([]schemas.Message,error)
+	EditMessage(ctx context.Context,slug string,channelIDstr string,requesterID string,messageIDStr string,payload dto.UpdateMessageDTO)(*schemas.Message,error)
+	DeleteMessage(ctx context.Context,slug string,channelIDstr string,requesterID string,messageIDStr string)(bool,error)
 }
 
 type MessageServiceImpl struct {
@@ -55,7 +59,7 @@ func(s *MessageServiceImpl)ChannelContetResolve(ctx context.Context,slug string,
 
 	channel,err := s.channelRepo.GetChannel(ctx,workspace.ID,channelID)
 	if err != nil{
-		return nil, nil, nil, nil, fmt.Errorf("Error occured while fetching the channel : ",err)
+		return nil, nil, nil, nil, fmt.Errorf("Error occured while fetching the channel : %w",err)
 	}
 
 	var channelMember *schemas.ChannelMember
@@ -113,8 +117,138 @@ func(s *MessageServiceImpl)SendMessage(ctx context.Context,slug string,channelID
 	}
 
 	// Creates an empty slice (length 0) with pre-allocated capacity for 10 elements
-	// s2 := make([]int, 0, 10) 
+	// s2 := make([]int, 0, 10)
 
-	s.repo.CreateMessage(ctx,...)
+	//i have to make an array to storre theses attachments, so that i can embedd it on to the message schema
 
+	attachments := make([]schemas.Attachment,0,len(payload.Attachments))
+
+
+	for _,obj := range payload.Attachments{
+		attachments = append(attachments,schemas.Attachment{
+			URL: obj.URL,
+			Type: obj.Type,
+			Name: obj.Name,
+			MimeType: obj.MimeType,
+			Size: obj.Size,
+		})
+	}
+
+	msg := schemas.Message{
+		WorkspaceID: workspace.ID,
+		ChannelID: channel.ID,
+		SenderID: senderID,
+		SenderAvatar: "/api/v1/users/" + senderID + "/avatar",
+		Content: content,
+		Attachments: attachments,
+		ReplyToID: replyToID,
+	}
+
+	message , err := s.repo.CreateMessage(ctx,&msg)
+	if err != nil {
+		return nil, fmt.Errorf("error occurred while adding message to database: %w", err)
+	}
+
+	return message,err
+
+}
+
+func(s *MessageServiceImpl)GetMessages(ctx context.Context,slug string,channelIDstr string,requesterID string,beforeIDstr string,limit int64)([]schemas.Message,error){
+
+	workspace,channel,workspaceMem,channelMem,err:=s.ChannelContetResolve(ctx,slug,channelIDstr,requesterID)
+	if err!=nil{
+		return nil,err
+	}
+
+	//if ina privtate channel only the members who are there in channel or should be the ones who are workspace owners can view the messages.
+	isPublic := channel.Public != nil && *channel.Public
+	if !isPublic && channelMem == nil && !constants.Is_Manager(workspaceMem.Role) {
+		return nil, fmt.Errorf("forbidden: you do not have access to this private channel")
+	}
+
+	//for pagination cursor
+	var beforeID *bson.ObjectID
+	beforeIDstr = strings.TrimSpace(beforeIDstr)
+	if beforeIDstr != ""{
+		parsedID , err := bson.ObjectIDFromHex(beforeIDstr)
+		if err != nil {
+			return nil, fmt.Errorf("invalid before cursor %q", beforeIDstr)
+		}
+		beforeID = &parsedID
+	}
+
+	var messages []schemas.Message
+
+	messages,err = s.repo.GetMessages(ctx,workspace.ID,channel.ID,beforeID,limit)
+	if err != nil {
+		return nil, fmt.Errorf("error occurred while fetching messages to database: %w", err)
+	}
+	return messages,nil
+}
+
+func(s *MessageServiceImpl)EditMessage(ctx context.Context,slug string,channelIDstr string,requesterID string,messageIDStr string,payload dto.UpdateMessageDTO)(*schemas.Message,error){
+
+	workspace,channel,_,_,err:=s.ChannelContetResolve(ctx,slug,channelIDstr,requesterID)
+	if err!=nil{
+		return nil,err
+	}
+
+	messageID,err := bson.ObjectIDFromHex(messageIDStr)
+	if err != nil {
+		return nil, fmt.Errorf("invalid message id %q", messageIDStr)
+	}
+
+	exsistingMessage, err := s.repo.GetMessageById(ctx, workspace.ID, channel.ID, messageID)
+	if err != nil {
+		return nil, err
+	}
+	if exsistingMessage.SenderID != requesterID {
+		return nil, fmt.Errorf("forbidden: you can only edit your own messages")
+	}
+
+	content := strings.TrimSpace(payload.Content)
+	if content == "" {
+		return nil, fmt.Errorf("bad request: message content cannot be empty")
+	}
+
+	message , err := s.repo.UpdateMessage(ctx,workspace.ID,channel.ID,messageID,content)
+	if err != nil {
+		return nil, fmt.Errorf("error occurred while editing message to database: %w", err)
+	}
+
+	return message,err
+}
+
+func(s *MessageServiceImpl)DeleteMessage(ctx context.Context,slug string,channelIDstr string,requesterID string,messageIDStr string)(bool,error){
+
+	workspace,channel,workspaceMem,channelMem,err:=s.ChannelContetResolve(ctx,slug,channelIDstr,requesterID)
+	if err!=nil{
+		return false,err
+	}
+
+	//check if the user is a channel admin or a workspace admin or the requestor should be the sender also.
+
+	messageID,err := bson.ObjectIDFromHex(messageIDStr)
+	if err != nil {
+		return false, fmt.Errorf("invalid message id %q", messageIDStr)
+	}
+
+	existingMessage,err := s.repo.GetMessageById(ctx,workspace.ID,channel.ID,messageID)
+	if err!= nil{
+		return false, fmt.Errorf("Error occured while checking if the message exists %w", err)
+	}
+	
+	isSamePerson := existingMessage.SenderID == requesterID
+	isWorkspace_Owner :=  constants.Is_Manager(workspaceMem.Role)
+	isChannel_Admin := channelMem != nil && channelMem.Role == constants.ROLE_ADMIN
+
+	if !(isSamePerson || isWorkspace_Owner || isChannel_Admin){
+		return false, fmt.Errorf("forbidden: only the author, channel admins, or workspace managers can delete this message")
+	}
+	ok,err := s.repo.DeleteMessage(ctx,workspace.ID,channel.ID,messageID)
+	if err!= nil{
+		return false, fmt.Errorf("Error occured while deleting the message %w", err)
+	}
+	
+	return ok,nil
 }

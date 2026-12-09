@@ -13,3 +13,7 @@ type SendMessageDTO struct {
 	Attachments []AttachmentDTO `json:"attachments" validate:"omitempty,max=10,dive"`
 	ReplyToID   string          `json:"replyToId" validate:"omitempty"`
 }
+
+type UpdateMessageDTO struct{
+	Content string          `json:"content" validate:"required,min=1,max=4000"`
+}

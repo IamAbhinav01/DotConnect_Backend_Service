@@ -23,7 +23,7 @@ type Message struct {
 	Content      string         `bson:"content,omitempty"     json:"content,omitempty"`
 	Attachments  []Attachment   `bson:"attachments,omitempty" json:"attachments,omitempty"`
 	ReplyToID    *bson.ObjectID `bson:"replyToId,omitempty"   json:"replyToId,omitempty"`
-	EditedAt *time.Time `bson:"editedAt,omitempty"`
+	EditedAt *time.Time `bson:"editedAt,omitempty" json:"editedAt,omitempty"`
 	CreatedAt   time.Time         	`bson:"createdAt" json:"createdAt"`
 	UpdatedAt   time.Time         	`bson:"updatedAt" json:"updatedAt"`
 }
