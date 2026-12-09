@@ -386,7 +386,9 @@ func (s *WorkspaceServiceImpl) FetchInvitation(ctx context.Context, code string,
 func (s *WorkspaceServiceImpl) CreateJoinRequest(ctx context.Context, code string, userId string) error {
 
 	ws, invite, err := s.repo.GetInviteByCode(ctx, code)
-
+	if err != nil {
+		return err
+	}
 	slug := ws.Slug
 
 	if time.Now().After(invite.ExpiresAt) {
