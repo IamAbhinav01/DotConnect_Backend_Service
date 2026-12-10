@@ -7,7 +7,6 @@ import (
 	"DotConnect/utils/response"
 	"net/http"
 	"strings"
-
 	"github.com/go-chi/chi/v5"
 )
 
@@ -20,7 +19,6 @@ func NewWorkspaceController(_s services.WorkspaceService)*WorkspaceController{
 		s: _s,
 	}
 }
-
 
 func (cntrl *WorkspaceController) CreateWorkspace(w http.ResponseWriter, r *http.Request) {
 	
@@ -45,7 +43,6 @@ func (cntrl *WorkspaceController) CreateWorkspace(w http.ResponseWriter, r *http
 
 	response.SucessResponse(w, http.StatusOK, "Workspace updated successfully", workspace)
 }
-
 
 func (cntrl *WorkspaceController) GetAllUserWorkspace(w http.ResponseWriter, r *http.Request) {
 	
@@ -349,7 +346,6 @@ func (cntrl *WorkspaceController) RejectJoinRequest(w http.ResponseWriter,r *htt
 	response.SucessResponse(w, http.StatusOK, "Join request rejected", msg)
 }
 
-
 func (cntrl *WorkspaceController) UpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	
 	slug := chi.URLParam(r, "slug")
@@ -379,7 +375,6 @@ func (cntrl *WorkspaceController) UpdateWorkspace(w http.ResponseWriter, r *http
 
 	response.SucessResponse(w, http.StatusOK, "Workspace updated successfully", workspace)
 }
-
 
 func (cntrl *WorkspaceController) RemoveMemberFromWorkspace(w http.ResponseWriter, r *http.Request){
 
@@ -414,7 +409,6 @@ func (cntrl *WorkspaceController) RemoveMemberFromWorkspace(w http.ResponseWrite
 
 	response.SucessResponse(w, http.StatusOK, "Member removed from workspace successfully", nil)
 }
-
 
 func (cntrl *WorkspaceController) RemoveWorkspace(w http.ResponseWriter, r *http.Request){
 
