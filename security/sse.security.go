@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"strings"
 )
 
 func getEncryptionKey() ([]byte, error) {
@@ -77,4 +78,26 @@ func Decryption(econtent string) (string,error) {
 		return "",fmt.Errorf("error decrypting data %w", err)
 	}
 	return string(decryptedData),nil
+}
+
+const attachmentURLCipherPrefix = "aesgcm:"
+
+func EncryptAttachmentURL(url string) (string, error) {
+	encryptedURL, err := Encryption(url)
+	if err != nil {
+		return "", fmt.Errorf("encrypt attachment URL: %w", err)
+	}
+	return attachmentURLCipherPrefix + encryptedURL, nil
+}
+
+func DecryptAttachmentURL(url string) (string, error) {
+	if !strings.HasPrefix(url, attachmentURLCipherPrefix) {
+		return url, nil
+	}
+
+	decryptedURL, err := Decryption(strings.TrimPrefix(url, attachmentURLCipherPrefix))
+	if err != nil {
+		return "", fmt.Errorf("decrypt attachment URL: %w", err)
+	}
+	return decryptedURL, nil
 }

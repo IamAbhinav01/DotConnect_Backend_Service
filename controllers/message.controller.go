@@ -56,6 +56,7 @@ func (cntrl *MessageController) SendMessage(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		response.ErrorResponse(w, http.StatusBadRequest, err.Error(), err)
+		return
 	}
 	response.SucessResponse(w, http.StatusAccepted, "Message sent successfully", msg)
 
@@ -92,6 +93,7 @@ func (cntrl *MessageController) GetMessages(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		response.ErrorResponse(w, http.StatusBadRequest, err.Error(), err)
+		return
 	}
 	response.SucessResponse(w, http.StatusAccepted, "Messages fetched successfully", msgs)
 
@@ -136,6 +138,7 @@ func (cntrl *MessageController) UpdateMessage(w http.ResponseWriter, r *http.Req
 			return
 		}
 		response.ErrorResponse(w, http.StatusBadRequest, err.Error(), err)
+		return
 	}
 	response.SucessResponse(w, http.StatusAccepted, "Message updated successfully", msg)
 
@@ -175,6 +178,7 @@ func (cntrl *MessageController) DeleteMessage(w http.ResponseWriter, r *http.Req
 			return
 		}
 		response.ErrorResponse(w, http.StatusBadRequest, err.Error(), err)
+		return
 	}
 	response.SucessResponse(w, http.StatusAccepted, "Messages Deleted successfully", ok)
 
