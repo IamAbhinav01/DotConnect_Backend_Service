@@ -26,7 +26,7 @@ type WorkspaceService interface {
 	FetchInvitation(ctx context.Context, code string, userId string) (*dto.InvitePreviewDTO, error)
 	CreateJoinRequest(ctx context.Context, code string, userId string) error
 	GetAllRequests(ctx context.Context, slug string, requesterId string) ([]schemas.JoinRequest, error)
-	ApproveJoinRequest(ctx context.Context, slug string, requesterId string, requestId string) (string, error)
+	ApproveJoinRequest(ctx context.Context, slug string, requesterId string, requestId string) (map[string]any, error)
 	RejectJoinRequest(ctx context.Context, slug string, requesterId string, requestId string) (string, error)
 	UpdateWorkspace(ctx context.Context, slug string, requesterId string, dto dto.WorkSpaceUpdationDTO) (*schemas.WorkSpace, error)
 	RemoveMemberFromWorkspace(ctx context.Context, slug string, requesterId string, targetUser dto.RemoveMemberDTO) (bool, error)
@@ -472,11 +472,11 @@ func (s *WorkspaceServiceImpl) GetAllRequests(ctx context.Context, slug string, 
 	return pendingRequests, nil
 }
 
-func (s *WorkspaceServiceImpl) ApproveJoinRequest(ctx context.Context, slug string, requesterId string, requestId string) (string, error) {
+func (s *WorkspaceServiceImpl) ApproveJoinRequest(ctx context.Context, slug string, requesterId string, requestId string) (map[string]any, error) {
 
 	ws, err := s.repo.GetSlug(ctx, slug)
 	if err != nil {
-		return "", fmt.Errorf("No workspace found")
+		return nil, fmt.Errorf("No workspace found")
 	}
 
 	//userinte permission check cheyanam
@@ -489,12 +489,12 @@ func (s *WorkspaceServiceImpl) ApproveJoinRequest(ctx context.Context, slug stri
 	}
 
 	if !is_auth {
-		return "", fmt.Errorf("User is not having the permision to approve this user. please ask for admin for approving the request")
+		return nil, fmt.Errorf("User is not having the permision to approve this user. please ask for admin for approving the request")
 	}
 
 	reqId, err := bson.ObjectIDFromHex(requestId)
 	if err != nil {
-		return "", fmt.Errorf("No request found for this id")
+		return nil, fmt.Errorf("No request found for this id")
 	}
 
 	var joinRequest *schemas.JoinRequest
@@ -506,11 +506,11 @@ func (s *WorkspaceServiceImpl) ApproveJoinRequest(ctx context.Context, slug stri
 	}
 
 	if joinRequest == nil {
-		return "", fmt.Errorf("No request found")
+		return nil, fmt.Errorf("No request found")
 	}
 
 	if joinRequest.Status != "pending" {
-		return "", fmt.Errorf("the request is already %s", joinRequest.Status)
+		return nil, fmt.Errorf("the request is already %s", joinRequest.Status)
 	}
 
 	member := schemas.WorkspaceMember{
@@ -520,11 +520,19 @@ func (s *WorkspaceServiceImpl) ApproveJoinRequest(ctx context.Context, slug stri
 		JoinedAt:  time.Now(),
 	}
 
-	response, err := s.repo.ApproveRequest(ctx, slug, joinRequest.InviteCode, member, reqId, requestId)
+	msg, err := s.repo.ApproveRequest(ctx, slug, joinRequest.InviteCode, member, reqId, requestId)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return response, nil
+	
+	res := map[string]any{
+		"message":       msg,
+		"userId":        joinRequest.UserID,
+		"workspaceName": ws.Name,
+		"slug":          ws.Slug,
+	}
+
+	return res, nil
 }
 
 func (s *WorkspaceServiceImpl) RejectJoinRequest(ctx context.Context, slug string, requesterId string, requestId string) (string, error) {
