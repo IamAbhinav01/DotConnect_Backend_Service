@@ -4,6 +4,7 @@ import (
 	"DotConnect/dto"
 	"DotConnect/repositories"
 	"DotConnect/schemas"
+	"DotConnect/security"
 	"DotConnect/utils/constants"
 	"context"
 	"fmt"
@@ -133,7 +134,10 @@ func(s *MessageServiceImpl)SendMessage(ctx context.Context,slug string,channelID
 			Size: obj.Size,
 		})
 	}
-
+	content , err = security.Encryption(content)
+	if err!= nil{
+		return nil,err
+	}
 	msg := schemas.Message{
 		WorkspaceID: workspace.ID,
 		ChannelID: channel.ID,
@@ -180,6 +184,16 @@ func(s *MessageServiceImpl)GetMessages(ctx context.Context,slug string,channelID
 	var messages []schemas.Message
 
 	messages,err = s.repo.GetMessages(ctx,workspace.ID,channel.ID,beforeID,limit)
+	for i := range messages{
+		if messages[i].Content == "" {
+			continue
+		}
+		content,err := security.Decryption(messages[i].Content) 
+		if err!=nil{// skipping on err lets them still render instead of failing the whole list.
+			continue
+		}
+		messages[i].Content = content
+	}
 	if err != nil {
 		return nil, fmt.Errorf("error occurred while fetching messages to database: %w", err)
 	}
@@ -210,7 +224,10 @@ func(s *MessageServiceImpl)EditMessage(ctx context.Context,slug string,channelID
 	if content == "" {
 		return nil, fmt.Errorf("bad request: message content cannot be empty")
 	}
-
+	content,err = security.Encryption(content)
+	if err!= nil{
+		return nil,err
+	}
 	message , err := s.repo.UpdateMessage(ctx,workspace.ID,channel.ID,messageID,content)
 	if err != nil {
 		return nil, fmt.Errorf("error occurred while editing message to database: %w", err)
