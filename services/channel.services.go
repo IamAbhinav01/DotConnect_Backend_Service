@@ -355,7 +355,7 @@ func(s*ChannelServiceImpl)RemoveMemeberFromChannel(ctx context.Context,requestUs
 		if targetWorkerSchema != nil && constants.Is_Manager(targetWorkerSchema.Role){
 			return false, fmt.Errorf("forbidden: channel admins cannot remove workspace owners or admins")
 		}
-		if targetChanSchema != nil && constants.Is_Manager(targetChanSchema.Role){
+		if constants.Is_Manager(targetChanSchema.Role){
 			return false, fmt.Errorf("forbidden: channel admins cannot remove other channel admins")
 		}
 	}
