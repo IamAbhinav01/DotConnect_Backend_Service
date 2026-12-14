@@ -33,6 +33,8 @@ func (app *Application) Run() error {
 
 	wsRepo := repositories.NewWorkspaceRepository(config.DotConnect)
 	chRepo := repositories.NewChannelRepository(config.Channels)
+	messageRepo := repositories.NewMessageRepository(config.Messages)
+
 	wsServ := services.NewWorkspaceService(wsRepo, chRepo)
 	wsCntrl := controllers.NewWorkspaceController(wsServ)
 	wsRouter := router.NewWorkspaceRouter(wsCntrl)
@@ -41,7 +43,15 @@ func (app *Application) Run() error {
 	chCntrl := controllers.NewChannelController(chServ)
 	chRouter := router.NewChannelRouter(chCntrl)
 
-	chiRouter := router.SetupRouter(router.AppRouters{WorkspaceRouter: wsRouter, ChannelRouter: chRouter})
+	messageServ := services.NewMessageService(messageRepo, wsRepo, chRepo)
+	messageCntrl := controllers.NewMessageController(messageServ)
+	messageRouter := router.NewMessageRouter(messageCntrl)
+
+	chiRouter := router.SetupRouter(router.AppRouters{
+		WorkspaceRouter: wsRouter,
+		ChannelRouter:   chRouter,
+		MessageRouter:   messageRouter,
+	})
 
 	port := app.PORT
 	if !strings.HasPrefix(port, ":") {
